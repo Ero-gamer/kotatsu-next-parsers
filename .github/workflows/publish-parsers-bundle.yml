@@ -73,7 +73,7 @@ jobs:
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 25
 
       # Fills the cache the pull request checks read from and cannot write to: what runs here is what is on
       # master, and nothing of a pull request. The job that signs uses no cache at all
@@ -160,7 +160,7 @@ jobs:
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 25
 
       # A run publishes the commit it was started on, and can get here long after: it waited for its
       # confirmation, or behind another run, or was started again. If what the parsers are made of is no longer
