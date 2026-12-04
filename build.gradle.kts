@@ -337,7 +337,7 @@ val parsersTestsDir = layout.buildDirectory.dir("parsersTests")
 
 val parsersBundleUrl: Provider<String> = providers.gradleProperty("parsersBundleUrl").orElse(
     providers.environmentVariable("GITHUB_REPOSITORY")
-        .orElse("Kotatsu-Redo/kotatsu-parsers-redo")
+        .orElse("Ero-gamer/kotatsu-next-parsers")
         .map { "https://github.com/$it/releases/download/parsers-bundle" },
 )
 
