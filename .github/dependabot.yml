@@ -12,6 +12,8 @@ updates:
       - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-core"
       - dependency-name: "org.jsoup:jsoup"
       - dependency-name: "org.jetbrains.kotlin:*"
+      - dependency-name: "org.jetbrains.kotlin.*"
+      - dependency-name: "com.google.devtools.ksp*"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

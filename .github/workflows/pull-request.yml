@@ -56,7 +56,8 @@ jobs:
         run: |
           # Only dependency versions changed: no source is touched, so the sites have nothing to be tested for. What
           # the new versions break is found by the Parsers bundle check (compiling, what the apps provide)
-          if ! git diff --name-only HEAD~1 HEAD | grep -qvxF 'gradle/libs.versions.toml'; then
+          changed=$(git diff --name-only HEAD~1 HEAD)
+          if [ -n "$changed" ] && ! grep -vxF 'gradle/libs.versions.toml' <<< "$changed" > /dev/null; then
             echo "Only dependency versions changed: no source is tested, the Parsers bundle check covers them."
             {
               echo "sources="
