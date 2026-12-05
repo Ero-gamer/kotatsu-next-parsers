@@ -4,6 +4,14 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    # What installed apps provide (api/parsers-api-v1.txt): a newer one makes the parsers bundle refuse
+    ignore:
+      - dependency-name: "com.squareup.okhttp3:okhttp"
+      - dependency-name: "com.squareup.okio:okio"
+      - dependency-name: "androidx.collection:collection"
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-core"
+      - dependency-name: "org.jsoup:jsoup"
+      - dependency-name: "org.jetbrains.kotlin:*"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
