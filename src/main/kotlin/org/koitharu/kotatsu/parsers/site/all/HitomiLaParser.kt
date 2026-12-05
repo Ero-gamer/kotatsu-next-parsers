@@ -14,6 +14,7 @@ import org.koitharu.kotatsu.parsers.MangaLoaderContext
 import org.koitharu.kotatsu.parsers.MangaSourceParser
 import org.koitharu.kotatsu.parsers.config.ConfigKey
 import org.koitharu.kotatsu.parsers.core.AbstractMangaParser
+import org.koitharu.kotatsu.parsers.exception.ParseException
 import org.koitharu.kotatsu.parsers.model.*
 import org.koitharu.kotatsu.parsers.util.*
 import org.koitharu.kotatsu.parsers.util.json.getStringOrNull
@@ -687,19 +688,27 @@ internal class HitomiLaParser(context: MangaLoaderContext) : AbstractMangaParser
 
 	private suspend fun refreshScript() = mutex.withLock {
 		if (scriptLastRetrieval == -1L || (scriptLastRetrieval + 60000) < System.currentTimeMillis()) {
-			val ggScript = webClient.httpGet("$ltnBaseUrl/gg.js?_=${System.currentTimeMillis()}").parseRaw()
+			val url = "$ltnBaseUrl/gg.js?_=${System.currentTimeMillis()}"
+			val ggScript = webClient.httpGet(url).parseRaw()
 
-			subdomainOffsetDefault = Regex("var o = (\\d)").find(ggScript)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+			// Everything is read first and kept only when complete, so an unusable answer is never cached as fresh.
+			val defaultOffset = Regex("var o = (\\d)").find(ggScript)?.groupValues?.get(1)?.toIntOrNull()
+			val commonId = Regex("b: '(.+)'").find(ggScript)?.groupValues?.get(1)
+			if (defaultOffset == null || commonId.isNullOrEmpty()) {
+				throw ParseException("Unexpected gg.js: required fields are missing", url)
+			}
 			val o = Regex("o = (\\d); break;").find(ggScript)?.groupValues?.get(1)?.toIntOrNull() ?: 0
 
-			subdomainOffsetMap.clear()
+			val offsets = mutableMapOf<Int, Int>()
 			Regex("case (\\d+):").findAll(ggScript).forEach {
 				val case = it.groupValues[1].toIntOrNull() ?: return@forEach
-				subdomainOffsetMap[case] = o
+				offsets[case] = o
 			}
 
-			commonImageId = Regex("b: '(.+)'").find(ggScript)?.groupValues?.get(1) ?: ""
-
+			subdomainOffsetDefault = defaultOffset
+			subdomainOffsetMap.clear()
+			subdomainOffsetMap.putAll(offsets)
+			commonImageId = commonId
 			scriptLastRetrieval = System.currentTimeMillis()
 		}
 	}
@@ -717,10 +726,13 @@ internal class HitomiLaParser(context: MangaLoaderContext) : AbstractMangaParser
 	}
 
 	// s <-- gg.js
-	private fun imageIdFromHash(hash: String): Int {
-		val match = Regex("(..)(.)$").find(hash)
-		return match?.groupValues?.let { it[2] + it[1] }?.toIntOrNull(16) ?: 0
+	private fun imageIdFromHashOrNull(hash: String): Int? {
+		val match = Regex("(..)(.)$").find(hash) ?: return null
+		return (match.groupValues[2] + match.groupValues[1]).toIntOrNull(16)
 	}
+
+	private fun imageIdFromHash(hash: String): Int =
+		imageIdFromHashOrNull(hash) ?: throw ParseException("Unexpected image hash: $hash", ltnBaseUrl)
 
 	// real_full_path_from_hash <-- common.js
 	private fun thumbPathFromHash(hash: String): String {
@@ -741,7 +753,7 @@ internal class HitomiLaParser(context: MangaLoaderContext) : AbstractMangaParser
 
 			val pathAfterHost = groups["pathAfterHost"]?.value ?: return@forEach
 			val protocol = groups["protocol"]?.value ?: return@forEach
-			val newTnSubdomain = subdomainFromURL(originalUrl, "tn")
+			val newTnSubdomain = subdomainFromURL(originalUrl, "tn") ?: return@forEach
 			val correctedUrl = "$protocol$newTnSubdomain.$cdnDomain/$pathAfterHost"
 
 			if (originalUrl != correctedUrl) {
@@ -751,15 +763,15 @@ internal class HitomiLaParser(context: MangaLoaderContext) : AbstractMangaParser
 		return resultHtml
 	}
 
-	private suspend fun subdomainFromURL(url: String, base: String?): String {
+	private suspend fun subdomainFromURL(url: String, base: String?): String? {
 		val resultSubdomain = base ?: "b"
 
 		// Extract the full hex hash from the URL path (last path segment before extension)
 		val hashRegex = Regex("""/([0-9a-f]{4,})[./]""")
 		val fullHash = hashRegex.findAll(url).lastOrNull()?.groupValues?.get(1)
-			?: return "a$resultSubdomain"
+			?: return null
 
-		val imageId = imageIdFromHash(fullHash)
+		val imageId = imageIdFromHashOrNull(fullHash) ?: return null
 
 		return ('a' + subdomainOffset(imageId)).toString() + resultSubdomain
 	}
