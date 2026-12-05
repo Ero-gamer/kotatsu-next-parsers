@@ -1,5 +1,23 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
-  "forkProcessing": "enabled"
+  "extends": [
+    "config:recommended"
+  ],
+  "forkProcessing": "enabled",
+  "packageRules": [
+    {
+      "description": "These libraries are the ones installed apps provide (api/parsers-api-v1.txt): a newer one makes the parsers bundle refuse. Bumped together with a new API version, by hand",
+      "matchPackageNames": [
+        "com.squareup.okhttp3:okhttp",
+        "com.squareup.okio:okio",
+        "androidx.collection:collection",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+        "org.jsoup:jsoup",
+        "org.jetbrains.kotlin:**",
+        "org.jetbrains.kotlin.**",
+        "com.google.devtools.ksp**"
+      ],
+      "enabled": false
+    }
+  ]
 }
