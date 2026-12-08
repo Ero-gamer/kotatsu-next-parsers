@@ -37,6 +37,14 @@ internal class HentaixYuri(context: MangaLoaderContext) :
 		if (filter.query.isNullOrEmpty()) {
 			return super.getListPage(page, order, filter)
 		}
+		val orderKey = when (order) {
+			SortOrder.POPULARITY -> "views"
+			SortOrder.UPDATED -> "latest"
+			SortOrder.NEWEST -> "new-manga"
+			SortOrder.ALPHABETICAL -> "alphabet"
+			SortOrder.RATING -> "rating"
+			else -> null
+		}
 		val url = buildString {
 			append("https://")
 			append(domain)
@@ -46,6 +54,10 @@ internal class HentaixYuri(context: MangaLoaderContext) :
 			}
 			append("/?s=")
 			append(filter.query.urlEncoded())
+			orderKey?.let {
+				append("&m_orderby=")
+				append(it)
+			}
 		}
 		val doc = webClient.httpGet(url).parseHtml()
 		return doc.select("div.type-wp-manga div.c-blog_item").map { div ->

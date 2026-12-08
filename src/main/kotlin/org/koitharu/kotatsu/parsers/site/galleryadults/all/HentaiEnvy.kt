@@ -49,6 +49,7 @@ internal class HentaiEnvy(context: MangaLoaderContext) :
 	)
 
 	override suspend fun getListPage(page: Int, order: SortOrder, filter: MangaListFilter): List<Manga> {
+		val language = filter.locale ?: filter.originalLocale
 		val url = buildString {
 			append("https://")
 			append(domain)
@@ -57,13 +58,15 @@ internal class HentaiEnvy(context: MangaLoaderContext) :
 					append("/search/?key=")
 					append(filter.query.urlEncoded())
 					append("&")
+					if (order == SortOrder.POPULARITY) append("sort=popular&")
 				}
 
 				filter.tags.size > 1 || filter.tags.any { it.isTyped() } ||
-					(filter.tags.isNotEmpty() && filter.locale != null) -> {
+					(filter.tags.isNotEmpty() && language != null) -> {
 					append("/search/?key=")
-					append(buildSearchQuery(filter.tags, filter.locale))
+					append(buildSearchQuery(filter.tags, language))
 					append("&")
+					if (order == SortOrder.POPULARITY) append("sort=popular&")
 				}
 
 				else -> {
@@ -76,9 +79,9 @@ internal class HentaiEnvy(context: MangaLoaderContext) :
 							}
 							append("/?")
 						}
-					} else if (filter.locale != null) {
+					} else if (language != null) {
 						append("/language/")
-						append(filter.locale.toLanguagePath())
+						append(language.toLanguagePath())
 						append("/?")
 					} else {
 						append("/?")
@@ -124,9 +127,14 @@ internal class HentaiEnvy(context: MangaLoaderContext) :
 	}
 
 	private suspend fun fetchAvailableTags(): Set<MangaTag> = coroutineScope {
-		(1..3).map { page ->
-			async { getTagsPage(page) }
-		}.awaitAll().flattenTo(androidx.collection.ArraySet(360))
+		val results = (1..3).map { page ->
+			async { runCatchingCancellable { getTagsPage(page) } }
+		}.awaitAll()
+		val successfulPages = results.mapNotNull { it.getOrNull() }
+		if (successfulPages.isEmpty()) {
+			results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+		}
+		successfulPages.flattenTo(androidx.collection.ArraySet(360))
 	}
 
 	private suspend fun getTagsPage(page: Int): Set<MangaTag> {

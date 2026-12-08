@@ -36,6 +36,7 @@ import java.util.*
 
 private const val NSFW_ALERT = "сексуальные сцены"
 private const val NOTHING_FOUND = "Ничего не найдено"
+private const val LEGACY_PAGE_SIZE = 50
 private const val MIN_IMAGE_SIZE = 1024L
 private const val HEADER_ACCEPT = "Accept"
 private const val RELATED_TITLE = "Связанные произведения"
@@ -128,15 +129,14 @@ internal abstract class GroupleParser(
             urlBuilder()
                 .addPathSegment("list")
                 .addQueryParameter("sortType", getLegacySortKey(order))
-                .addQueryParameter("offset", offset.toString())
+                .addQueryParameter("offset", (offset upBy LEGACY_PAGE_SIZE).toString())
                 .build(),
         ).parseHtml()
         val legacy = doc.body().let { body -> body.getElementById("mangaBox") ?: body.getElementById("mangaResults") }
         if (legacy != null) {
             val tiles = legacy.selectFirst("div.tiles.row")
-            if (tiles != null) {
-                return tiles.select("div.tile").mapNotNull(::parseManga)
-            }
+            val items = tiles?.select("div.tile")?.mapNotNull(::parseManga).orEmpty()
+            if (items.isNotEmpty()) return items
             if (legacy.getElementsContainingOwnText(NOTHING_FOUND).isNotEmpty()) {
                 return emptyList()
             }
@@ -188,7 +188,23 @@ internal abstract class GroupleParser(
             }
             doc.parseFailed("No tiles found")
         }
-        return tiles.select("div.tile").mapNotNull(::parseManga)
+        val legacyOffset = offset upBy LEGACY_PAGE_SIZE
+        val legacySort = getLegacySortKey(order)
+        val legacyDoc = if (legacyOffset != offset || legacySort != getApiSortKey(order)) {
+            webClient.httpGet(
+                urlBuilder()
+                    .addPathSegment("list")
+                    .addPathSegment("tag")
+                    .addPathSegment(tag.key)
+                    .addQueryParameter("sortType", legacySort)
+                    .addQueryParameter("offset", legacyOffset.toString())
+                    .build(),
+            ).parseHtml()
+        } else {
+            doc
+        }
+        val legacyTiles = legacyDoc.selectFirst("div.tiles.row") ?: tiles
+        return legacyTiles.select("div.tile").mapNotNull(::parseManga)
     }
 
     private suspend fun getByAdvancedSearch(
@@ -235,13 +251,18 @@ internal abstract class GroupleParser(
             return null
         }
         val name = jo.getStringOrNull("name")?.toTitleCase() ?: return null
-        val id = jo.optLong("id", 0L)
-        if (id == 0L) {
-            return null
+        val key = if (type == "tag") {
+            (jo.getStringOrNull("linkName") ?: jo.getStringOrNull("slug"))
+                ?.takeIf { it.isNotBlank() && it.toLongOrNull() == null }
+                ?: return null
+        } else {
+            val id = jo.optLong("id", 0L)
+            if (id == 0L) return null
+            id.toString()
         }
         return MangaTag(
             title = if (type == "tag") "#$name" else name,
-            key = id.toString(),
+            key = key,
             source = source,
         )
     }

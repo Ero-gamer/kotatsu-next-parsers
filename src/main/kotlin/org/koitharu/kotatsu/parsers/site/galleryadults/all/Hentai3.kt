@@ -59,6 +59,10 @@ internal class Hentai3(context: MangaLoaderContext) :
 				!filter.query.isNullOrEmpty() -> {
 					append("/search?q=")
 					append(filter.query.urlEncoded())
+					if (order in POPULAR_ORDERS) {
+						append("&sort=")
+						append(getSortKey(order))
+					}
 					append("&page=")
 					append(page.toString())
 				}
