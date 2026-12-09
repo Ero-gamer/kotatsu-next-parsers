@@ -54,7 +54,6 @@ internal class HentaixYuri(context: MangaLoaderContext) :
 			}
 			append("/?s=")
 			append(filter.query.urlEncoded())
-			append("&post_type=wp-manga")
 			orderKey?.let {
 				append("&m_orderby=")
 				append(it)
