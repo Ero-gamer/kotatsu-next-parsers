@@ -54,6 +54,7 @@ internal class HentaixYuri(context: MangaLoaderContext) :
 			}
 			append("/?s=")
 			append(filter.query.urlEncoded())
+			append("&post_type=wp-manga")
 			orderKey?.let {
 				append("&m_orderby=")
 				append(it)
@@ -84,7 +85,7 @@ internal class HentaixYuri(context: MangaLoaderContext) :
 		val doc = webClient.httpGet("https://$domain/?s=&post_type=wp-manga").parseHtml()
 		val set = mutableSetOf<MangaTag>()
 		val titles = mutableSetOf<String>()
-		doc.select("div.checkbox-group input[type=checkbox]").forEach { input ->
+		doc.select("div.checkbox-group input[type=checkbox][name='genre[]']").forEach { input ->
 			val key = input.attr("value")
 			val title = input.nextElementSibling()?.text()?.toTitleCase(sourceLocale)
 			if (key.isNotEmpty() && !title.isNullOrEmpty() && titles.add(title.lowercase())) {

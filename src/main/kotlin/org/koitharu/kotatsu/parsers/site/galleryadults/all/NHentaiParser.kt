@@ -115,7 +115,7 @@ internal class NHentaiParser(context: MangaLoaderContext) :
 				}
 			} else {
 				append("$apiUrl/search?query=")
-				val advQuery = buildQuery(filter.tags, filter.locale)
+				val advQuery = buildQuery(filter.tags, filter.locale ?: filter.originalLocale)
 				append(if (advQuery.isEmpty()) "\"\"" else advQuery.urlEncoded())
 				when (order) {
 					SortOrder.POPULARITY -> append("&sort=popular")
