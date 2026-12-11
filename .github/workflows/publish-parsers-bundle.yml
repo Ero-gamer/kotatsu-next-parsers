@@ -77,7 +77,7 @@ jobs:
 
       # Fills the cache the pull request checks read from and cannot write to: what runs here is what is on
       # master, and nothing of a pull request. The job that signs uses no cache at all
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@9de80aa3c95575db3e2f0b073e31fbed0151b9b6 # v6.5.0
 
       # The jobs below go on only if this says true. Nothing published yet, or a published commit that is not in
       # the history any more, count as a change
@@ -178,7 +178,7 @@ jobs:
           fi
 
       # Built from nothing but the checkout: no cache another job could have written to
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@9de80aa3c95575db3e2f0b073e31fbed0151b9b6 # v6.5.0
         with:
           cache-disabled: true
 
