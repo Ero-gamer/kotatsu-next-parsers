@@ -130,13 +130,8 @@ internal class Procomic(context: MangaLoaderContext) :
 				else -> null
 			}
 		}.toSet()
-		val states = filter.states.mapNotNull {
-			when (it) {
-				MangaState.ONGOING -> "مستمر"
-				MangaState.FINISHED -> "مكتمل"
-				MangaState.PAUSED -> "متوقف"
-				else -> null
-			}
+		val selectedStates = filter.states.filter {
+			it == MangaState.ONGOING || it == MangaState.FINISHED || it == MangaState.PAUSED
 		}.toSet()
 
 		while (true) {
@@ -157,7 +152,16 @@ internal class Procomic(context: MangaLoaderContext) :
 				)
 				// The API takes one value: with several selected it is not asked, the rest is matched below.
 				if (types.size == 1) addQueryParameter("type", types.first())
-				if (states.size == 1) addQueryParameter("progress", states.first())
+				if (selectedStates.size == 1) {
+					addQueryParameter(
+						"progress",
+						when (selectedStates.first()) {
+							MangaState.ONGOING -> "مستمر"
+							MangaState.FINISHED -> "مكتمل"
+							else -> "متوقف"
+						},
+					)
+				}
 				if (filter.year != YEAR_UNKNOWN) addQueryParameter("year", filter.year.toString())
 				addQueryParameter("limit", limit.toString())
 				addQueryParameter("page", apiPage.toString())
@@ -168,7 +172,7 @@ internal class Procomic(context: MangaLoaderContext) :
 			val hasNext = meta.getInt("page") < meta.getInt("pages")
 			apiPage++
 			val mangas = json.getJSONArray("data").mapJSON { it }
-				.filter { it.isReadable() && it.matchesGenres(include, exclude) && it.matchesTypeAndState(types, states) }
+				.filter { it.isReadable() && it.matchesGenres(include, exclude) && it.matchesTypeAndState(types, selectedStates) }
 				.map { it.toManga() }
 			cursors["$signature#${page + 1}"] = if (hasNext) apiPage else END_OF_RESULTS
 			if (mangas.isNotEmpty() || !hasNext) return mangas
@@ -177,9 +181,10 @@ internal class Procomic(context: MangaLoaderContext) :
 
 	private fun JSONObject.isReadable() = optString("type") != "novel" && !optBoolean("isBlockedSeries", false)
 
-	private fun JSONObject.matchesTypeAndState(types: Set<String>, states: Set<String>): Boolean {
+	private fun JSONObject.matchesTypeAndState(types: Set<String>, states: Set<MangaState>): Boolean {
 		if (types.size > 1 && optString("type") !in types) return false
-		if (states.size > 1 && optString("progress").trim() !in states) return false
+		// Same classification as the mapping, so every spelling of "paused" counts.
+		if (states.size > 1 && parseState(getStringOrNull("progress")) !in states) return false
 		return true
 	}
 
