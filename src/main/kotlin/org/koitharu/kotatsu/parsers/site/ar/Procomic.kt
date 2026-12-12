@@ -118,7 +118,26 @@ internal class Procomic(context: MangaLoaderContext) :
 		val exclude = filter.tagsExclude.map { it.key }
 		// Genres are matched here, so take the API's largest pages.
 		val limit = if (include.isEmpty() && exclude.isEmpty()) LIST_LIMIT else GENRE_LIST_LIMIT
-		var apiPage = if (page <= 1) 1 else cursors["$signature#$page"] ?: 1
+		val saved = if (page <= 1) null else cursors["$signature#$page"]
+		// The previous page was the last one: do not restart from API page 1 (an unvisited offset has no cursor).
+		if (saved == END_OF_RESULTS) return emptyList()
+		var apiPage = saved ?: 1
+		val types = filter.types.mapNotNull {
+			when (it) {
+				ContentType.MANGA -> "manga"
+				ContentType.MANHUA -> "manhua"
+				ContentType.MANHWA -> "manhwa"
+				else -> null
+			}
+		}.toSet()
+		val states = filter.states.mapNotNull {
+			when (it) {
+				MangaState.ONGOING -> "مستمر"
+				MangaState.FINISHED -> "مكتمل"
+				MangaState.PAUSED -> "متوقف"
+				else -> null
+			}
+		}.toSet()
 
 		while (true) {
 			val url = "https://$domain/api/public/content".toHttpUrl().newBuilder().apply {
@@ -136,22 +155,9 @@ internal class Procomic(context: MangaLoaderContext) :
 						else -> "popular"
 					},
 				)
-				filter.types.firstNotNullOfOrNull {
-					when (it) {
-						ContentType.MANGA -> "manga"
-						ContentType.MANHUA -> "manhua"
-						ContentType.MANHWA -> "manhwa"
-						else -> null
-					}
-				}?.let { addQueryParameter("type", it) }
-				filter.states.firstNotNullOfOrNull {
-					when (it) {
-						MangaState.ONGOING -> "مستمر"
-						MangaState.FINISHED -> "مكتمل"
-						MangaState.PAUSED -> "متوقف"
-						else -> null
-					}
-				}?.let { addQueryParameter("progress", it) }
+				// The API takes one value: with several selected it is not asked, the rest is matched below.
+				if (types.size == 1) addQueryParameter("type", types.first())
+				if (states.size == 1) addQueryParameter("progress", states.first())
 				if (filter.year != YEAR_UNKNOWN) addQueryParameter("year", filter.year.toString())
 				addQueryParameter("limit", limit.toString())
 				addQueryParameter("page", apiPage.toString())
@@ -162,14 +168,20 @@ internal class Procomic(context: MangaLoaderContext) :
 			val hasNext = meta.getInt("page") < meta.getInt("pages")
 			apiPage++
 			val mangas = json.getJSONArray("data").mapJSON { it }
-				.filter { it.isReadable() && it.matchesGenres(include, exclude) }
+				.filter { it.isReadable() && it.matchesGenres(include, exclude) && it.matchesTypeAndState(types, states) }
 				.map { it.toManga() }
-			if (hasNext) cursors["$signature#${page + 1}"] = apiPage
+			cursors["$signature#${page + 1}"] = if (hasNext) apiPage else END_OF_RESULTS
 			if (mangas.isNotEmpty() || !hasNext) return mangas
 		}
 	}
 
 	private fun JSONObject.isReadable() = optString("type") != "novel" && !optBoolean("isBlockedSeries", false)
+
+	private fun JSONObject.matchesTypeAndState(types: Set<String>, states: Set<String>): Boolean {
+		if (types.size > 1 && optString("type") !in types) return false
+		if (states.size > 1 && optString("progress").trim() !in states) return false
+		return true
+	}
 
 	private fun JSONObject.matchesGenres(include: List<String>, exclude: List<String>): Boolean {
 		if (include.isEmpty() && exclude.isEmpty()) return true
@@ -184,8 +196,10 @@ internal class Procomic(context: MangaLoaderContext) :
 			webClient.httpGet(url, listHeaders(token)).parseJson()
 		} catch (e: HttpStatusException) {
 			if (e.statusCode != 403) throw e
+			// Get the token first: waiting for it must not use up this request's slot.
+			val fresh = newToken(token)
 			throttleList()
-			webClient.httpGet(url, listHeaders(newToken(token))).parseJson()
+			webClient.httpGet(url, listHeaders(fresh)).parseJson()
 		}
 	}
 
@@ -271,7 +285,8 @@ internal class Procomic(context: MangaLoaderContext) :
 		val chaptersDeferred = async { fetchChapters(type, id, slug) }
 		val genreTitles = runCatching { loadGenres().toMap() }.getOrDefault(emptyMap())
 		val json = apiGet("https://$domain/api/public/content/$id")
-		detailsOf(json, genreTitles).copy(chapters = chaptersDeferred.await())
+		// Keep the identity the caller passed in (the API's slug may differ from the saved one).
+		detailsOf(json, genreTitles).copy(id = manga.id, url = manga.url, chapters = chaptersDeferred.await())
 	}
 
 	private fun detailsOf(json: JSONObject, genreTitles: Map<String, String>): Manga {
@@ -353,16 +368,17 @@ internal class Procomic(context: MangaLoaderContext) :
 	}
 
 	override suspend fun resolveLink(resolver: LinkResolver, link: HttpUrl): Manga? {
-		if (link.host !in configKeyDomain.presetValues) return null
+		val host = link.host.removePrefix("www.")
+		if (host !in configKeyDomain.presetValues) return null
 		val segments = link.pathSegments.filter { it.isNotEmpty() && it != "ar" && it != "en" }
 		val id = segments.lastOrNull()?.substringAfterLast('-')?.toIntOrNull() ?: return null
 		val seriesId = if (segments.first() == "chapter") {
-			runCatching { apiGet("https://$domain/api/public/chapters/$id").getInt("content_id") }.getOrNull()
+			runCatching { apiGet("https://$host/api/public/chapters/$id").getInt("content_id") }.getOrNull()
 				?: return null
 		} else {
 			id
 		}
-		val json = runCatching { apiGet("https://$domain/api/public/content/$seriesId") }.getOrNull() ?: return null
+		val json = runCatching { apiGet("https://$host/api/public/content/$seriesId") }.getOrNull() ?: return null
 		if (!json.isReadable()) return null
 		return detailsOf(json, emptyMap())
 	}
@@ -387,8 +403,16 @@ internal class Procomic(context: MangaLoaderContext) :
 					lastError = ParseException("The site did not open the chapter", readerUrl)
 					continue
 				}
-				answer.optBoolean("check") -> context.requestBrowserAction(this, readerUrl)
-				answer.has("error") -> throw ParseException("The site is not responding, try again later", readerUrl)
+				answer.optBoolean("check") -> {
+					// Try the mirror first; the browser check is asked for only when the last host needs it.
+					if (host == hosts.last()) context.requestBrowserAction(this, readerUrl)
+					lastError = ParseException("The site asks for a security check", readerUrl)
+					continue
+				}
+				answer.has("error") -> {
+					lastError = ParseException("The site is not responding, try again later", readerUrl)
+					continue
+				}
 			}
 			return parsePages(chapter, answer.getJSONArray("pages"))
 		}
@@ -471,6 +495,7 @@ internal class Procomic(context: MangaLoaderContext) :
 		const val LIST_LIMIT = 12
 		const val GENRE_LIST_LIMIT = 50
 		const val CHAPTER_LIMIT = 100
+		const val END_OF_RESULTS = -1
 		const val API_ATTEMPTS = 3
 		const val LIST_INTERVAL = 5_000L
 		const val TOKEN_TTL = 4 * 60_000L
@@ -522,9 +547,11 @@ internal class Procomic(context: MangaLoaderContext) :
 				const st = window.__pcReader || (window.__pcReader = { since: Date.now(), done: {} });
 				const retry = () => {
 					let n = 0;
-					try { n = +(sessionStorage.getItem('pcReloads') || 0); } catch (e) {}
+					// One budget per chapter: sessionStorage is shared by every chapter opened in this tab.
+					const key = 'pcReloads:' + location.pathname;
+					try { n = +(sessionStorage.getItem(key) || 0); } catch (e) {}
 					if (n >= 2) return JSON.stringify({ error: 'site' });
-					try { sessionStorage.setItem('pcReloads', String(n + 1)); } catch (e) {}
+					try { sessionStorage.setItem(key, String(n + 1)); } catch (e) {}
 					location.reload();
 					return null;
 				};
@@ -564,7 +591,7 @@ internal class Procomic(context: MangaLoaderContext) :
 							!im.hasAttribute('srcset') &&
 							/\.procomic\.im\/(i\/|chapters\/|api\/cdn-image\?)/.test(im.src) &&
 							(!im.checkVisibility || im.checkVisibility({ visibilityProperty: true, opacityProperty: true })));
-						if (!images.length || images.some((im) => !im.complete)) {
+						if (!images.length || images.some((im) => !im.complete || !im.naturalWidth)) {
 							if (firstPending < 0) firstPending = i;
 							continue;
 						}
