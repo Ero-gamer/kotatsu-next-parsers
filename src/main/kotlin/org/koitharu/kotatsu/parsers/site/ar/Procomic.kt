@@ -417,7 +417,7 @@ internal class Procomic(context: MangaLoaderContext) :
 					continue
 				}
 				answer.has("error") -> {
-					failures += "$host: not responding"
+					failures += "$host: not responding (${answer.optString("at")})"
 					continue
 				}
 			}
@@ -559,7 +559,7 @@ internal class Procomic(context: MangaLoaderContext) :
 					// One budget per chapter: sessionStorage is shared by every chapter opened in this tab.
 					const key = 'pcReloads:' + location.pathname;
 					try { n = +(sessionStorage.getItem(key) || 0); } catch (e) {}
-					if (n >= 2) return JSON.stringify({ error: 'site' });
+					if (n >= 2) return JSON.stringify({ error: 'site', at: location.href });
 					try { sessionStorage.setItem(key, String(n + 1)); } catch (e) {}
 					location.reload();
 					return null;
