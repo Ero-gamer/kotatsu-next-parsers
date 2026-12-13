@@ -393,35 +393,39 @@ internal class Procomic(context: MangaLoaderContext) :
 	override suspend fun getPages(chapter: MangaChapter): List<MangaPage> {
 		ensureCookies()
 		val hosts = listOf(domain, mirrorDomain).distinct()
-		var lastError: Exception? = null
+		// One line per host, so the error says what each of them did instead of only the last one.
+		val failures = ArrayList<String>(hosts.size)
+		var checkUrl: String? = null
 		for (host in hosts) {
 			val readerUrl = chapter.url.toAbsoluteUrl(host)
 			val raw = context.evaluateJs(readerUrl, PAGES_SCRIPT, PAGES_TIMEOUT)
 			if (raw == null) {
-				lastError = ParseException("The chapter did not open in time", readerUrl)
+				failures += "$host: did not open in time ($readerUrl)"
 				continue
 			}
 			val answer = JSONObject(raw.decodeWebViewValue())
 			when {
 				answer.optBoolean("wrong") -> {
 					// The site sent the chapter off the chapter route, try the other host.
-					lastError = ParseException("The site did not open the chapter", readerUrl)
+					failures += "$host: left the chapter route (${answer.optString("at")})"
 					continue
 				}
 				answer.optBoolean("check") -> {
-					// Try the mirror first; the browser check is asked for only when the last host needs it.
-					if (host == hosts.last()) context.requestBrowserAction(this, readerUrl)
-					lastError = ParseException("The site asks for a security check", readerUrl)
+					// Another host may still open the chapter; the browser check is asked for when none did.
+					if (checkUrl == null) checkUrl = readerUrl
+					failures += "$host: security check"
 					continue
 				}
 				answer.has("error") -> {
-					lastError = ParseException("The site is not responding, try again later", readerUrl)
+					failures += "$host: not responding (${answer.optString("at")})"
 					continue
 				}
 			}
 			return parsePages(chapter, answer.getJSONArray("pages"))
 		}
-		throw lastError ?: ParseException("No pages found", chapter.url)
+		checkUrl?.let { context.requestBrowserAction(this, it) }
+		val reason = failures.joinToString("; ").ifEmpty { "No pages found" }
+		throw ParseException("The site did not open the chapter ($reason)", checkUrl ?: chapter.url.toAbsoluteUrl(domain))
 	}
 
 	private fun parsePages(chapter: MangaChapter, pages: JSONArray): List<MangaPage> =
@@ -555,7 +559,7 @@ internal class Procomic(context: MangaLoaderContext) :
 					// One budget per chapter: sessionStorage is shared by every chapter opened in this tab.
 					const key = 'pcReloads:' + location.pathname;
 					try { n = +(sessionStorage.getItem(key) || 0); } catch (e) {}
-					if (n >= 2) return JSON.stringify({ error: 'site' });
+					if (n >= 2) return JSON.stringify({ error: 'site', at: location.href });
 					try { sessionStorage.setItem(key, String(n + 1)); } catch (e) {}
 					location.reload();
 					return null;
@@ -572,7 +576,7 @@ internal class Procomic(context: MangaLoaderContext) :
 				}
 				const age = Date.now() - st.since;
 				if (/\b5\d\d:/.test(document.title)) return retry();
-				if (age > 6000 && !location.pathname.includes('/chapter/')) return JSON.stringify({ wrong: true });
+				if (age > 6000 && !location.pathname.includes('/chapter/')) return JSON.stringify({ wrong: true, at: location.href });
 				const fetched = performance.getEntriesByType('resource')
 					.some((e) => e.name.includes('/chapter-deferred-media/') && e.responseEnd > 0);
 				const row = document.querySelector('[data-reader-image-row]');
