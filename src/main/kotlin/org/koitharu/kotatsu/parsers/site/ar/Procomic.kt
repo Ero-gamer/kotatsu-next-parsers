@@ -425,7 +425,7 @@ internal class Procomic(context: MangaLoaderContext) :
 		}
 		checkUrl?.let { context.requestBrowserAction(this, it) }
 		val reason = failures.joinToString("; ").ifEmpty { "No pages found" }
-		throw ParseException("The site did not open the chapter ($reason)", chapter.url)
+		throw ParseException("The site did not open the chapter ($reason)", checkUrl ?: chapter.url.toAbsoluteUrl(domain))
 	}
 
 	private fun parsePages(chapter: MangaChapter, pages: JSONArray): List<MangaPage> =
