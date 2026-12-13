@@ -400,7 +400,7 @@ internal class Procomic(context: MangaLoaderContext) :
 			val readerUrl = chapter.url.toAbsoluteUrl(host)
 			val raw = context.evaluateJs(readerUrl, PAGES_SCRIPT, PAGES_TIMEOUT)
 			if (raw == null) {
-				failures += "$host: did not open in time"
+				failures += "$host: did not open in time ($readerUrl)"
 				continue
 			}
 			val answer = JSONObject(raw.decodeWebViewValue())
