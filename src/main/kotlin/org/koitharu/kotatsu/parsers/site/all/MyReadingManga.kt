@@ -91,7 +91,6 @@ internal class MyReadingManga(context: MangaLoaderContext) :
 			Locale("nl"), // Dutch (Flemish Dutch)
 			Locale("hu"), // Hungarian
 			Locale("hi"), // Hindi
-			Locale("he"), // Hebrew
 			Locale("el"), // Greek
 			Locale("fi"), // Finnish
 			Locale("fil"), // Filipino
@@ -133,7 +132,6 @@ internal class MyReadingManga(context: MangaLoaderContext) :
 			locale?.language == "nl" -> "flemish-dutch"
 			locale?.language == "hu" -> "hungarian"
 			locale?.language == "hi" -> "hindi"
-			locale?.language == "he" || locale?.language == "iw" -> "hebrew"
 			locale?.language == "el" -> "greek"
 			locale?.language == "fi" -> "finnish"
 			locale?.language == "fil" -> "filipino"

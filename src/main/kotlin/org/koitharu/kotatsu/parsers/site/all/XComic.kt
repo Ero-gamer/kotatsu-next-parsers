@@ -622,7 +622,7 @@ internal abstract class XComic(
 		/** Translation languages that have titles on the site (codes as the API uses them). */
 		val LANGUAGES = setOf(
 			"en", "fr", "es", "es_419", "pt", "pt_br", "ja", "ko", "zh", "zh_hk", "ru", "id", "vi", "it", "pl",
-			"tr", "de", "th", "uk", "hu", "ar", "fa", "cs", "mn", "bg", "ro", "ca", "hi", "fil", "he", "my",
+			"tr", "de", "th", "uk", "hu", "ar", "fa", "cs", "mn", "bg", "ro", "ca", "hi", "fil", "my",
 			"sk", "ms", "kk", "km", "bn", "nl", "el", "sr", "ka", "ur", "fi", "sv", "az", "da", "eo", "eu",
 			"la", "lt", "jv", "te", "si", "uz", "cv", "et", "be", "hr", "ml", "ne", "no", "ga", "sl", "sq",
 			"gl", "ta", "ceb", "sh",
