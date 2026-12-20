@@ -557,8 +557,11 @@ internal class Procomic(context: MangaLoaderContext) :
 				let since = Date.now();
 				try {
 					const k = 'pcStart:' + location.pathname;
-					const p = +(sessionStorage.getItem(k) || 0);
-					if (p && Date.now() - p < 300000) since = p; else sessionStorage.setItem(k, String(since));
+					// "first:last" poll times. Only a poll that follows within 20 s (a reload) continues an attempt;
+					// a later visit to the same chapter starts a new one.
+					const [first, last] = (sessionStorage.getItem(k) || '0:0').split(':').map(Number);
+					if (first && Date.now() - last < 20000) since = first;
+					sessionStorage.setItem(k, since + ':' + Date.now());
 				} catch (e) {}
 				const st = window.__pcReader || (window.__pcReader = { since: since, done: {} });
 				// What the page looked like, attached to every failure so the app log says why.
