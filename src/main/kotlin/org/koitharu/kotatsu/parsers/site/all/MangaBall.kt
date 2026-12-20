@@ -622,9 +622,6 @@ internal abstract class MangaBallParser(
 	@MangaSourceParser("MANGABALL_FR", "Manga Ball (French)", "fr")
 	class French(context: MangaLoaderContext) : MangaBallParser(context, MangaParserSource.MANGABALL_FR, setOf("fr"))
 
-	@MangaSourceParser("MANGABALL_HE", "Manga Ball (Hebrew)", "he")
-	class Hebrew(context: MangaLoaderContext) : MangaBallParser(context, MangaParserSource.MANGABALL_HE, setOf("he"))
-
 	@MangaSourceParser("MANGABALL_HI", "Manga Ball (Hindi)", "hi")
 	class Hindi(context: MangaLoaderContext) : MangaBallParser(context, MangaParserSource.MANGABALL_HI, setOf("hi"))
 
