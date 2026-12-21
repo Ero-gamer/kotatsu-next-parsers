@@ -400,24 +400,24 @@ internal class Procomic(context: MangaLoaderContext) :
 			val readerUrl = chapter.url.toAbsoluteUrl(host)
 			val raw = context.evaluateJs(readerUrl, PAGES_SCRIPT, PAGES_TIMEOUT)
 			if (raw == null) {
-				failures += "$host: did not open in time ($readerUrl)"
+				failures += "$host: no answer in ${PAGES_TIMEOUT / 1000}s ($readerUrl)"
 				continue
 			}
 			val answer = JSONObject(raw.decodeWebViewValue())
 			when {
 				answer.optBoolean("wrong") -> {
 					// The site sent the chapter off the chapter route, try the other host.
-					failures += "$host: left the chapter route (${answer.optString("at")})"
+					failures += "$host: left the chapter route (${answer.optString("at")}) ${answer.optString("d")}"
 					continue
 				}
 				answer.optBoolean("check") -> {
 					// Another host may still open the chapter; the browser check is asked for when none did.
 					if (checkUrl == null) checkUrl = readerUrl
-					failures += "$host: security check"
+					failures += "$host: security check ${answer.optString("d")}"
 					continue
 				}
 				answer.has("error") -> {
-					failures += "$host: not responding (${answer.optString("at")})"
+					failures += "$host: ${answer.optString("error")} (${answer.optString("at")}) ${answer.optString("d")}"
 					continue
 				}
 			}
@@ -508,7 +508,7 @@ internal class Procomic(context: MangaLoaderContext) :
 		const val API_ATTEMPTS = 3
 		const val LIST_INTERVAL = 5_000L
 		const val TOKEN_TTL = 4 * 60_000L
-		const val PAGES_TIMEOUT = 120_000L
+		const val PAGES_TIMEOUT = 60_000L
 		const val IMAGE_DOMAIN = ".procomic.im"
 		const val PIECES_PREFIX = "pcpieces="
 		const val TURNSTILE_SITE_KEY = "0x4AAAAAACk1d7qWJi_of2qU"
@@ -553,13 +553,52 @@ internal class Procomic(context: MangaLoaderContext) :
 		// on a security check that needs the user, {wrong:true} when the site left the chapter route, {error:..}.
 		val PAGES_SCRIPT = """
 			(() => {
-				const st = window.__pcReader || (window.__pcReader = { since: Date.now(), done: {} });
+				// The first poll of this chapter, kept across the reloads below so the give-up time counts from it.
+				let since = Date.now();
+				try {
+					const k = 'pcStart:' + location.pathname;
+					// "first:last" poll times. Only a poll that follows within 20 s (a reload) continues an attempt;
+					// a later visit to the same chapter starts a new one.
+					const [first, last] = (sessionStorage.getItem(k) || '0:0').split(':').map(Number);
+					if (first && Date.now() - last < 20000) since = first;
+					else sessionStorage.removeItem('pcReloads:' + location.pathname); // a new attempt gets its own reload
+					sessionStorage.setItem(k, since + ':' + Date.now());
+				} catch (e) {}
+				const st = window.__pcReader || (window.__pcReader = { since: since, done: {} });
+				// What the page looked like, attached to every failure so the app log says why.
+				const diag = () => {
+					try {
+						const media = performance.getEntriesByType('resource').filter((e) => e.name.includes('/chapter-deferred-media/'));
+						const row = document.querySelector('[data-reader-image-row]');
+						const list = row && row.parentElement;
+						const note = list && [...list.children].find((c) => !c.querySelector('img') && c.textContent.trim());
+						return JSON.stringify({
+							url: location.href,
+							title: document.title.slice(0, 80),
+							ready: document.readyState,
+							ageMs: Date.now() - st.since,
+							resources: performance.getEntriesByType('resource').length,
+							media: media.slice(0, 3).map((e) => e.responseStatus + '@' + Math.round(e.responseEnd)),
+							row: !!row,
+							slots: list ? list.children.length : 0,
+							doneSlots: Object.keys(st.done).length,
+							note: note ? note.textContent.trim().slice(0, 80) : null,
+							body: document.body ? document.body.innerText.trim().replace(/\s+/g, ' ').slice(0, 160) : null,
+							cookie: /(^|; )safe_browsing=off/.test(document.cookie),
+						});
+					} catch (e) { return 'diag failed: ' + e; }
+				};
+				// A failure ends the attempt: forget it, so a retry right after starts a fresh 45 s window.
+				const fail = (o) => {
+					try { sessionStorage.removeItem('pcStart:' + location.pathname); } catch (e) {}
+					return JSON.stringify(o);
+				};
 				const retry = () => {
 					let n = 0;
 					// One budget per chapter: sessionStorage is shared by every chapter opened in this tab.
 					const key = 'pcReloads:' + location.pathname;
 					try { n = +(sessionStorage.getItem(key) || 0); } catch (e) {}
-					if (n >= 2) return JSON.stringify({ error: 'site', at: location.href });
+					if (n >= 1) return fail({ error: 'site', at: location.href, d: diag() });
 					try { sessionStorage.setItem(key, String(n + 1)); } catch (e) {}
 					location.reload();
 					return null;
@@ -575,8 +614,9 @@ internal class Procomic(context: MangaLoaderContext) :
 					}
 				}
 				const age = Date.now() - st.since;
+				if (age > 45000) return fail({ error: 'timeout', at: location.href, d: diag() });
 				if (/\b5\d\d:/.test(document.title)) return retry();
-				if (age > 6000 && !location.pathname.includes('/chapter/')) return JSON.stringify({ wrong: true, at: location.href });
+				if (age > 6000 && !location.pathname.includes('/chapter/')) return fail({ wrong: true, at: location.href, d: diag() });
 				const fetched = performance.getEntriesByType('resource')
 					.some((e) => e.name.includes('/chapter-deferred-media/') && e.responseEnd > 0);
 				const row = document.querySelector('[data-reader-image-row]');
@@ -584,7 +624,7 @@ internal class Procomic(context: MangaLoaderContext) :
 				const list = row.parentElement;
 				const status = [...list.children].find((c) => !c.querySelector('img') && c.textContent.trim());
 				if (!fetched) {
-					if (age > 30000) return JSON.stringify({ check: true });
+					if (age > 30000) return fail({ check: true, d: diag() });
 					if (status && !status.querySelector('button')) status.scrollIntoView({ block: 'center' });
 					return null;
 				}
