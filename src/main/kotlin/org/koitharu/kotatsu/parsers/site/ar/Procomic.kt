@@ -561,6 +561,7 @@ internal class Procomic(context: MangaLoaderContext) :
 					// a later visit to the same chapter starts a new one.
 					const [first, last] = (sessionStorage.getItem(k) || '0:0').split(':').map(Number);
 					if (first && Date.now() - last < 20000) since = first;
+					else sessionStorage.removeItem('pcReloads:' + location.pathname); // a new attempt gets its own reload
 					sessionStorage.setItem(k, since + ':' + Date.now());
 				} catch (e) {}
 				const st = window.__pcReader || (window.__pcReader = { since: since, done: {} });
@@ -587,12 +588,17 @@ internal class Procomic(context: MangaLoaderContext) :
 						});
 					} catch (e) { return 'diag failed: ' + e; }
 				};
+				// A failure ends the attempt: forget it, so a retry right after starts a fresh 45 s window.
+				const fail = (o) => {
+					try { sessionStorage.removeItem('pcStart:' + location.pathname); } catch (e) {}
+					return JSON.stringify(o);
+				};
 				const retry = () => {
 					let n = 0;
 					// One budget per chapter: sessionStorage is shared by every chapter opened in this tab.
 					const key = 'pcReloads:' + location.pathname;
 					try { n = +(sessionStorage.getItem(key) || 0); } catch (e) {}
-					if (n >= 1) return JSON.stringify({ error: 'site', at: location.href, d: diag() });
+					if (n >= 1) return fail({ error: 'site', at: location.href, d: diag() });
 					try { sessionStorage.setItem(key, String(n + 1)); } catch (e) {}
 					location.reload();
 					return null;
@@ -608,9 +614,9 @@ internal class Procomic(context: MangaLoaderContext) :
 					}
 				}
 				const age = Date.now() - st.since;
-				if (age > 45000) return JSON.stringify({ error: 'timeout', at: location.href, d: diag() });
+				if (age > 45000) return fail({ error: 'timeout', at: location.href, d: diag() });
 				if (/\b5\d\d:/.test(document.title)) return retry();
-				if (age > 6000 && !location.pathname.includes('/chapter/')) return JSON.stringify({ wrong: true, at: location.href, d: diag() });
+				if (age > 6000 && !location.pathname.includes('/chapter/')) return fail({ wrong: true, at: location.href, d: diag() });
 				const fetched = performance.getEntriesByType('resource')
 					.some((e) => e.name.includes('/chapter-deferred-media/') && e.responseEnd > 0);
 				const row = document.querySelector('[data-reader-image-row]');
