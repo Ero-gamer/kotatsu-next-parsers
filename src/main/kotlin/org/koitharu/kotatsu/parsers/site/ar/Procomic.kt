@@ -624,7 +624,7 @@ internal class Procomic(context: MangaLoaderContext) :
 				const list = row.parentElement;
 				const status = [...list.children].find((c) => !c.querySelector('img') && c.textContent.trim());
 				if (!fetched) {
-					if (age > 30000) return JSON.stringify({ check: true, d: diag() });
+					if (age > 30000) return fail({ check: true, d: diag() });
 					if (status && !status.querySelector('button')) status.scrollIntoView({ block: 'center' });
 					return null;
 				}
