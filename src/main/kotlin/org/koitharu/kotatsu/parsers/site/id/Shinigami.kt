@@ -39,24 +39,7 @@ internal class Shinigami(context: MangaLoaderContext) :
 		val mangaId = link.pathSegments.getOrNull(1)
 			?.takeIf { link.pathSegments.firstOrNull() == "series" && it.isNotBlank() }
 			?: return null
-		return getDetails(
-			Manga(
-				id = generateUid(mangaId),
-				url = "/manga/detail/$mangaId",
-				publicUrl = "https://$domain/series/$mangaId",
-				title = "",
-				altTitles = emptySet(),
-				coverUrl = null,
-				largeCoverUrl = null,
-				authors = emptySet(),
-				tags = emptySet(),
-				state = null,
-				description = null,
-				contentRating = null,
-				source = source,
-				rating = RATING_UNKNOWN,
-			),
-		)
+		return resolver.resolveManga(this, url = "/manga/detail/$mangaId", id = generateUid(mangaId))
 	}
 
 	override val availableSortOrders: Set<SortOrder> = EnumSet.of(

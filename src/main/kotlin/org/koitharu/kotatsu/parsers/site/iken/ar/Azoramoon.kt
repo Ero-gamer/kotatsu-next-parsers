@@ -76,7 +76,7 @@ internal class Azoramoon(context: MangaLoaderContext) :
 				volume = 0,
 				url = chapterUrl,
 				scanlator = null,
-				uploadDate = dateFormat.parseSafe(it.getString("createdAt").substringBefore("T")),
+				uploadDate = dateFormat.parseSafe(it.getStringOrNull("createdAt")?.substringBefore("T")),
 				branch = null,
 				source = source,
 			)
