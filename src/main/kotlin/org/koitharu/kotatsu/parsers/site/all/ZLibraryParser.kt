@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.withPermit
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
 import org.json.JSONArray
@@ -956,7 +957,10 @@ internal class ZLibraryParser(context: MangaLoaderContext) :
 			val downloadLink = fileObj.getStringOrNull("downloadLink")
 				?: throw ParseException("Download link unavailable (check daily limit or account status)", sourceUrl)
 
-			return webClient.httpGet(downloadLink, eapiHeaders()).use { response ->
+			// The account headers go only to Z-Library itself: the link may name another file host
+			val sameHost = downloadLink.toHttpUrlOrNull()?.host == domain
+			val headers = if (sameHost) eapiHeaders() else Headers.headersOf("Referer", "https://$domain/")
+			return webClient.httpGet(downloadLink, headers).use { response ->
 				EpubReader.parseStream(response.body.byteStream(), sourceUrl)
 			}
 		}
@@ -1037,9 +1041,7 @@ internal class ZLibraryParser(context: MangaLoaderContext) :
 			) {
 				throw AuthRequiredException(source)
 			}
-			if (error.isNotEmpty()) {
-				throw ParseException(error, url)
-			}
+			throw ParseException(error.ifEmpty { "Z-Library request failed" }, url)
 		}
 		return json
 	}

@@ -34,6 +34,31 @@ internal class Shinigami(context: MangaLoaderContext) :
 		.add("sec-fetch-dest", "empty")
 		.build()
 
+	// The site's public links are /series/<id>, the API's are /manga/detail/<id>
+	override suspend fun resolveLink(resolver: LinkResolver, link: okhttp3.HttpUrl): Manga? {
+		val mangaId = link.pathSegments.getOrNull(1)
+			?.takeIf { link.pathSegments.firstOrNull() == "series" && it.isNotBlank() }
+			?: return null
+		return getDetails(
+			Manga(
+				id = generateUid(mangaId),
+				url = "/manga/detail/$mangaId",
+				publicUrl = "https://$domain/series/$mangaId",
+				title = "",
+				altTitles = emptySet(),
+				coverUrl = null,
+				largeCoverUrl = null,
+				authors = emptySet(),
+				tags = emptySet(),
+				state = null,
+				description = null,
+				contentRating = null,
+				source = source,
+				rating = RATING_UNKNOWN,
+			),
+		)
+	}
+
 	override val availableSortOrders: Set<SortOrder> = EnumSet.of(
 		SortOrder.UPDATED,
 		SortOrder.NEWEST,
@@ -213,9 +238,10 @@ internal class Shinigami(context: MangaLoaderContext) :
 				append(apiSuffix)
 				append("/chapter/")
 				append(mangaId)
-				append("/list")
+				// A page of 100: the default one has 12 chapters, which 200 requests do not cover for long series
+				append("/list?limit=100")
 				if (cursor != null) {
-					append("?cursor=")
+					append("&cursor=")
 					append(cursor!!.urlEncoded())
 				}
 			}
