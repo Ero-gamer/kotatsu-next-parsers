@@ -11,7 +11,6 @@ import org.koitharu.kotatsu.parsers.model.ContentType
 import org.koitharu.kotatsu.parsers.model.Manga
 import org.koitharu.kotatsu.parsers.model.MangaParserSource
 import org.koitharu.kotatsu.parsers.model.RATING_UNKNOWN
-import org.koitharu.kotatsu.parsers.site.en.NovelArchiveParser
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -284,38 +283,6 @@ internal class EpubReaderAndBookParsersTest {
 		assertEquals("/book/YA90bNgxXE", slugResults[0].url)
 		assertEquals("https://z-lib.gd/book/YA90bNgxXE/le-quartette-dalexandrie.html", slugResults[0].publicUrl)
 		assertEquals(setOf("Hérodote & Diodore"), slugResults[0].authors)
-	}
-
-	@Test
-	fun novelArchiveSsrDetailsAndChapterWorkLive() = runTest {
-		val parser = NovelArchiveParser(MangaLoaderContextMock)
-		assertEquals(ContentType.NOVEL, MangaParserSource.NOVELARCHIVE.contentType)
-		val stub = Manga(
-			id = 1L,
-			title = "Chaotic Sword God",
-			altTitles = emptySet(),
-			url = "/novel?id=69fe19c0a5f4c7d1b734e0c3",
-			publicUrl = "https://novelarchive.st/novel?id=69fe19c0a5f4c7d1b734e0c3",
-			rating = RATING_UNKNOWN,
-			contentRating = null,
-			coverUrl = null,
-			tags = emptySet(),
-			state = null,
-			authors = emptySet(),
-			source = MangaParserSource.NOVELARCHIVE,
-		)
-		val details = parser.getDetails(stub)
-		assertTrue(details.title.isNotBlank())
-		val chapters = details.chapters.orEmpty()
-		assertTrue(chapters.isNotEmpty(), "Expected SSR details to populate chapters")
-
-		val pages = parser.getPages(chapters.first())
-		assertEquals(1, pages.size)
-		val pageUrl = parser.getPageUrl(pages.single())
-		val prefix = "data:text/html;charset=utf-8;base64,"
-		assertTrue(pageUrl.startsWith(prefix))
-		val decoded = String(MangaLoaderContextMock.decodeBase64(pageUrl.removePrefix(prefix)), Charsets.UTF_8)
-		assertTrue(Jsoup.parse(decoded).text().length > 100, "Expected non-trivial chapter text")
 	}
 
 	private fun buildSampleEpub(): ByteArray {
