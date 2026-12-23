@@ -96,7 +96,6 @@ internal class MangasOrigines(context: MangaLoaderContext) :
 		private const val F_FINISHED = 10
 		private const val F_CHAPTER_COUNT = 11
 		private const val F_UPDATED = 12
-		private const val F_AUTHOR = 13
 		private const val F_LATEST_CHAPTER = 15
 
 		private val CHAPTER_NUMBER_REGEX = Regex("""(\d+)(?:[-_.](\d+))?""")
@@ -249,11 +248,12 @@ internal class MangasOrigines(context: MangaLoaderContext) :
 			val rawType = row.optInt(F_TYPE, -1)
 			val typeName = if (rawType in 0 until types.length()) types.optString(rawType) else ""
 			// Web novels are served as text, not pages: they cannot be read here.
-			if (typeName == "webnovel") continue
+			if (typeName.equals("webnovel", ignoreCase = true)) continue
 			// A few entries have no chapter at all; they cannot be opened usefully.
 			if (row.optInt(F_CHAPTER_COUNT, 0) <= 0 || row.optJSONArray(F_LATEST_CHAPTER) == null) continue
 			val title = row.optString(F_TITLE).trim().ifEmpty { slug }
-			val author = row.optStringOrNull(F_AUTHOR)?.trim().orEmpty()
+			// Column 13 holds the alternative titles, not the author
+			val author = ""
 			val tags = LinkedHashSet<MangaTag>()
 			row.optJSONArray(F_GENRES)?.let { genreIndices ->
 				for (j in 0 until genreIndices.length()) {

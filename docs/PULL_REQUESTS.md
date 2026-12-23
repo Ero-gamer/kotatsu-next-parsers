@@ -138,7 +138,7 @@ In the repository settings on GitHub:
      a code owner's (see `.github/CODEOWNERS`) even when its checks are green. An approval given before the last
      push no longer counts: what was pushed after it has not been read.
 
-   Then check that GitHub took the owners: `https://api.github.com/repos/Kotatsu-Redo/kotatsu-parsers-redo/codeowners/errors`
+   Then check that GitHub took the owners: `https://api.github.com/repos/Ero-gamer/kotatsu-next-parsers/codeowners/errors`
    should list no errors. An owner without write access to the repository is dropped without a word, and then
    nothing waits for anyone.
    - Bypass list: *Repository admin*, so that a maintainer can still merge by hand when a check is red for a

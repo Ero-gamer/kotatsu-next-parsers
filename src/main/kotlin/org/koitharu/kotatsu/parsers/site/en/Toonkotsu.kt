@@ -163,7 +163,7 @@ internal class Toonkotsu(context: MangaLoaderContext) :
 		}
 		addList("origin", origins)
 
-		// Without a rating the lists also have the 18+ titles: keep them out unless asked for or a tag is chosen
+		// Without a rating the lists also have the 18+ titles: keep them out unless asked for
 		val ratings = filter.contentRating.flatMap {
 			when (it) {
 				ContentRating.SAFE -> listOf("safe")
@@ -171,7 +171,7 @@ internal class Toonkotsu(context: MangaLoaderContext) :
 				ContentRating.ADULT -> listOf("erotica", "pornographic")
 			}
 		}
-		addList("rating", ratings.ifEmpty { if (filter.tags.isEmpty()) listOf("safe", "suggestive") else emptyList() })
+		addList("rating", ratings.ifEmpty { listOf("safe", "suggestive") })
 
 		if (filter.year != YEAR_UNKNOWN) {
 			addQueryParameter("year", filter.year.toString())

@@ -861,10 +861,11 @@ internal class ZLibraryParser(context: MangaLoaderContext) :
 			session.chapters.map { ch ->
 				async {
 					semaphore.withPermit {
-						val signedUrl = session.signedUrls[ch.path] ?: return@withPermit ""
-						val xhtml = runCatchingCancellable {
-							webClient.httpGet(signedUrl).parseRaw()
-						}.getOrNull() ?: return@withPermit ""
+						// A missing chapter fails the whole book, so the caller falls back to the EPUB instead of
+						// returning a truncated text
+						val signedUrl = session.signedUrls[ch.path]
+							?: throw ParseException("Missing signed URL for ${ch.path}", sourceUrl)
+						val xhtml = webClient.httpGet(signedUrl).parseRaw()
 						val doc = Jsoup.parse(xhtml)
 						val body = doc.body()
 						body.select("script, style, iframe, ins, noscript").remove()

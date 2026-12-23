@@ -270,9 +270,10 @@ internal class MadaraDex(context: MangaLoaderContext) :
 			?: manga.url
 		val title = doc.selectFirst("#mdxr-series-title")?.textOrNull() ?: manga.title
 		val coverUrl = doc.selectFirst(".mdxr-series-cover img")?.src() ?: manga.coverUrl
-		val description = doc.selectFirst("#mdxr-summary-text")?.html()
+		val description = doc.selectFirst("#mdxr-summary-text")?.html() ?: manga.description
 		val authors = doc.select("[data-detail-field='author'] a, [data-detail-field='artist'] a")
 			.mapNotNullToSet { it.textOrNull() }
+			.ifEmpty { manga.authors }
 		val statusAttr = doc.selectFirst("[data-detail-field='status'] [data-series-status]")
 			?.attrOrNull("data-series-status")
 			?: doc.selectFirst("[data-detail-field='status']")?.textOrNull()
@@ -306,7 +307,8 @@ internal class MadaraDex(context: MangaLoaderContext) :
 			tags = tags,
 			state = parseStatus(statusAttr),
 			chapters = chapters,
-			contentRating = ContentRating.ADULT,
+			contentRating = manga.contentRating
+				?: if (isNsfwSource) ContentRating.ADULT else ContentRating.SAFE,
 		)
 	}
 

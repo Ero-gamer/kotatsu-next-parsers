@@ -88,7 +88,7 @@ to be somebody else.
 `checkPublishReview` reports, in the run summary, whether the changes since the last publication are routine. A
 change is flagged if any of the following is true since the last publication:
 
-- any file outside the parser sources/docs changed (core, util, network, contract, build, tests, workflows —
+- any file outside the Kotlin parser sources/docs changed (core, util, network, contract, build, tests, workflows —
   the same boundary as `.github/CODEOWNERS`);
 - more than 3 files were deleted;
 - more than 3 `@MangaSourceParser` sources were removed;

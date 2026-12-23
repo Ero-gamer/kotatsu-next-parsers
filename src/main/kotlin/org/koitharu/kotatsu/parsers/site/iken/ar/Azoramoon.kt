@@ -94,7 +94,7 @@ internal class Azoramoon(context: MangaLoaderContext) :
 		val rating = post.getFloatOrDefault("averageRating", 0f)
 		return manga.copy(
 			title = post.getStringOrNull("postTitle") ?: manga.title,
-			altTitles = setOfNotNull(post.getStringOrNull("alternativeTitles")),
+			altTitles = setOfNotNull(post.getStringOrNull("alternativeTitles")).ifEmpty { manga.altTitles },
 			coverUrl = post.getStringOrNull("featuredImage") ?: manga.coverUrl,
 			rating = if (rating > 0f) (rating / 10f).coerceAtMost(1f) else RATING_UNKNOWN,
 			state = when (post.getStringOrNull("seriesStatus")?.uppercase()) {
@@ -105,7 +105,8 @@ internal class Azoramoon(context: MangaLoaderContext) :
 				"COMING_SOON" -> MangaState.UPCOMING
 				else -> manga.state
 			},
-			authors = setOfNotNull(post.getStringOrNull("author"), post.getStringOrNull("artist")),
+			authors = setOfNotNull(post.getStringOrNull("author"), post.getStringOrNull("artist"))
+				.ifEmpty { manga.authors },
 			tags = tags.ifEmpty { manga.tags },
 			description = post.getStringOrNull("postContent") ?: manga.description,
 			chapters = chapters,

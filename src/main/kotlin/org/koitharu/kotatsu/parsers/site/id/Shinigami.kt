@@ -262,6 +262,7 @@ internal class Shinigami(context: MangaLoaderContext) :
 		val data = json.getJSONObject("data")
 		val baseUrl = data.getStringOrNull("base_url")
 			?.takeIf { it.isNotBlank() }
+			?.trimEnd('/')
 			?: fallbackCdn
 
 		val chapterData = data.getJSONObject("chapter")

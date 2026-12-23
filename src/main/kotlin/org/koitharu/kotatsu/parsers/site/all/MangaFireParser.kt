@@ -828,8 +828,10 @@ internal abstract class MangaFireParser(
 
         return try {
             val response = apiGetJsonWithRetry(pagesUrl)
-            val data = response.optJSONObject("data") ?: return emptyList()
-            val pagesArray = data.optJSONObject("pages")?.optJSONArray("items") ?: return emptyList()
+            val data = response.optJSONObject("data")
+                ?: throw ParseException("Missing 'data' object in API response", pagesUrl)
+            val pagesArray = data.optJSONObject("pages")?.optJSONArray("items")
+                ?: throw ParseException("Missing 'pages.items' array in API response", pagesUrl)
             val pages = ArrayList<MangaPage>(pagesArray.length())
             for (i in 0 until pagesArray.length()) {
                 val pageObj = pagesArray.getJSONObject(i)
