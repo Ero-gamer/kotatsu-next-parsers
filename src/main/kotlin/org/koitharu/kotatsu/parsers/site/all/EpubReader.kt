@@ -214,17 +214,17 @@ internal object EpubReader {
 					val name = normalizeZipPath(entry.name)
 					val lower = name.lowercase(Locale.ROOT)
 					when {
-						lower.endsWith(".epub") && entries.keys.none { it.endsWith(".opf", ignoreCase = true) } &&
-							!entriesLower.containsKey("meta-inf/container.xml") -> {
+						lower.endsWith(".epub") && nestedEpubBytes == null -> {
+							// Only kept: whether this is a wrapper is decided below, once the archive is classified
 							nestedEpubBytes = readEntryCapped(zis, MAX_NESTED_EPUB_BYTES)
-							if (nestedEpubBytes != null) {
-								break
-							}
 						}
 						isTextOrMetadataEntry(lower) -> {
 							val data = readEntryCapped(zis, MAX_ENTRY_BYTES)
-							if (data != null && textBytesStored + data.size <= MAX_TOTAL_TEXT_BYTES) {
+							if (data != null) {
 								textBytesStored += data.size
+								if (textBytesStored > MAX_TOTAL_TEXT_BYTES) {
+									throw ParseException("EPUB text content is too large", sourceUrl)
+								}
 								entries[name] = data
 								entriesLower[lower] = name
 								expectedTextEntries?.remove(lower)

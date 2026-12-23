@@ -1,6 +1,8 @@
 package org.koitharu.kotatsu.parsers.site.all
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -41,6 +43,7 @@ import org.koitharu.kotatsu.parsers.util.textOrNull
 import org.koitharu.kotatsu.parsers.util.textPages
 import org.koitharu.kotatsu.parsers.util.toAbsoluteUrl
 import org.koitharu.kotatsu.parsers.util.urlDecode
+import java.net.InetAddress
 import java.util.EnumSet
 import java.util.Locale
 
@@ -512,12 +515,24 @@ internal class AnnasArchiveParser(context: MangaLoaderContext) :
 			head.contains("Attention Required! | Cloudflare", ignoreCase = true)
 	}
 
-	// Mirrors come from a page we do not control: only public https hosts are fetched
-	private fun isPublicHttpsUrl(url: String): Boolean {
+	// Mirrors come from a page we do not control: only https hosts that resolve to public addresses are fetched
+	private suspend fun isPublicHttpsUrl(url: String): Boolean {
 		val parsed = url.toHttpUrlOrNull() ?: return false
 		val host = parsed.host
-		return parsed.scheme == "https" && '.' in host && ':' !in host && host != "localhost" &&
-			!host.endsWith(".local") && !host.endsWith(".internal") && !host.all { it.isDigit() || it == '.' }
+		if (parsed.scheme != "https" || host == "localhost" || host.endsWith(".local") || host.endsWith(".internal")) {
+			return false
+		}
+		return runCatchingCancellable {
+			withContext(Dispatchers.IO) { InetAddress.getAllByName(host) }.none { it.isNonPublic() }
+		}.getOrDefault(false)
+	}
+
+	private fun InetAddress.isNonPublic(): Boolean {
+		val b = address
+		val carrierGrade = b.size == 4 && (b[0].toInt() and 0xFF) == 100 && (b[1].toInt() and 0xC0) == 64
+		val uniqueLocal = b.size == 16 && (b[0].toInt() and 0xFE) == 0xFC
+		return isAnyLocalAddress || isLoopbackAddress || isLinkLocalAddress || isSiteLocalAddress ||
+			isMulticastAddress || carrierGrade || uniqueLocal
 	}
 
 	private fun extractMd5(url: String): String? =
