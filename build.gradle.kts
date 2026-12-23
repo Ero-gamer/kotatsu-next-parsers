@@ -6,7 +6,9 @@ import tasks.bundle.GenerateSigningKeyTask
 import tasks.bundle.ParsersApiTask
 import tasks.bundle.SignBundleTask
 import tasks.tests.CheckNewerThanPublishedTask
+import tasks.tests.CheckPublishReviewTask
 import tasks.tests.CheckSourcesChangedTask
+import tasks.tests.SelectBaselineTestsTask
 import tasks.tests.SelectParserTestsTask
 import tasks.tests.SummarizeParserTestsTask
 import java.util.Properties
@@ -360,6 +362,17 @@ tasks.register<SelectParserTestsTask>("selectParserTests") {
     outputDir.set(parsersTestsDir)
 }
 
+tasks.register<SelectBaselineTestsTask>("selectBaselineTests") {
+    group = "verification"
+    description = "Finds sampled sources that failed in the pull request's test run so they can be re-tested against master."
+    testsDir.set(parsersTestsDir)
+    resultsDir.set(
+        layout.projectDirectory.dir(providers.gradleProperty("testResultsDir"))
+            .orElse(layout.buildDirectory.dir("test-results/test")),
+    )
+    outputDir.set(parsersTestsDir)
+}
+
 tasks.register<SummarizeParserTestsTask>("summarizeParserTests") {
     group = "verification"
     description = "Says how the live tests of the selected sources went, and whether a person has to look."
@@ -368,6 +381,7 @@ tasks.register<SummarizeParserTestsTask>("summarizeParserTests") {
         layout.projectDirectory.dir(providers.gradleProperty("testResultsDir"))
             .orElse(layout.buildDirectory.dir("test-results/test")),
     )
+    baselineResultsDir.set(parsersTestsDir.map { it.dir("baseline") })
     removedResultsDir.set(parsersTestsDir.map { it.dir("removed") })
     outputDir.set(parsersTestsDir)
 }
@@ -381,6 +395,22 @@ tasks.register<CheckSourcesChangedTask>("checkSourcesChanged") {
     publicKey.set(providers.gradleProperty("parsersPublicKey"))
     gitDir.set(providers.gradleProperty("parsersGitDir").orElse(projectDir.absolutePath))
     outputFile.set(layout.buildDirectory.file("sourcesChanged.txt"))
+}
+
+tasks.register<CheckPublishReviewTask>("checkPublishReview") {
+    group = "verification"
+    description = "Writes build/publishReview/needsReview.txt: true if changes since the last publication touch " +
+        "protected/core files or exceed auto-publish limits for deletions, removed sources, or newly @Broken sources."
+    bundleUrl.set(parsersBundleUrl)
+    apiVersion.set(parsersApiVersion)
+    publicKey.set(providers.gradleProperty("parsersPublicKey"))
+    comparedWith.set(providers.gradleProperty("comparedWith"))
+    gitDir.set(providers.gradleProperty("parsersGitDir").orElse(projectDir.absolutePath))
+    maxDeletedFiles.set(providers.gradleProperty("maxAutoPublishDeletedFiles").map { it.toInt() }.orElse(3))
+    maxRemovedSources.set(providers.gradleProperty("maxAutoPublishRemovedSources").map { it.toInt() }.orElse(3))
+    maxNewlyBroken.set(providers.gradleProperty("maxAutoPublishNewlyBroken").map { it.toInt() }.orElse(3))
+    outputFile.set(layout.buildDirectory.file("publishReview/needsReview.txt"))
+    reasonFile.set(layout.buildDirectory.file("publishReview/reasons.md"))
 }
 
 tasks.register<CheckNewerThanPublishedTask>("checkNewerThanPublished") {

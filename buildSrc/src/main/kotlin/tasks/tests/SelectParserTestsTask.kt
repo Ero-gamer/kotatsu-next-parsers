@@ -13,12 +13,25 @@ import java.io.File
 import java.util.Random
 import java.util.TreeSet
 
-private const val SITE_DIR = "src/main/kotlin/org/koitharu/kotatsu/parsers/site/"
+internal const val SITE_DIR = "src/main/kotlin/org/koitharu/kotatsu/parsers/site/"
 private const val LIST_LIMIT = 40
 private const val TRIGGER_LIMIT = 5
 private val COMMIT_NAME = Regex("[0-9A-Za-z._/~^-]{1,200}")
 private val DECLARED_SOURCE = Regex("""@MangaSourceParser\(\s*"([A-Z0-9_]+)"""")
 private val BROKEN_ANNOTATION = Regex("""^@Broken(?:$|[(\s])""")
+private val PACKAGE_DECLARATION = Regex("""(?m)^\s*package\s+([A-Za-z0-9_.]+)""")
+private val TOP_LEVEL_TYPE = Regex(
+	"""(?m)^(?:(?:public|internal|sealed|abstract|open|final|data|value|enum|annotation|inline)\s+)*(?:class|object|interface)\s+([A-Za-z_][A-Za-z0-9_]*)""",
+)
+
+/**
+ * Whether a change to [path] stays within the parser sources, documentation, and generated summary.
+ * `.github/CODEOWNERS` draws the same line for GitHub: change both together.
+ */
+internal fun isFreeToChange(path: String): Boolean {
+	return (path.startsWith(SITE_DIR) && path.endsWith(".kt")) || path.startsWith("docs/") ||
+		path == "README.md" || path == "CONTRIBUTING.md" || path == ".github/summary.yaml"
+}
 
 /**
  * Decides which sources the live tests are run for: the ones a pull request changes ([comparedWith]) or, when that
@@ -124,7 +137,11 @@ abstract class SelectParserTestsTask : DefaultTask() {
 		val removedBroken: List<String>,
 		val removedLive: List<String>,
 	) {
-		val tested: List<String> = (own + groups.flatMap { it.sampled } + everythingSampled).distinct().sorted()
+		val sampled: List<String> = (groups.flatMap { it.sampled } + everythingSampled)
+			.filter { it !in own.toSet() }
+			.distinct()
+			.sorted()
+		val tested: List<String> = (own + sampled).distinct().sorted()
 		val untested: Int = untestedChanged.size + untestedDeleted.size
 	}
 
@@ -160,7 +177,9 @@ abstract class SelectParserTestsTask : DefaultTask() {
 		val out = outputDir.get().asFile
 		out.mkdirs()
 		val tested = selection?.tested.orEmpty()
+		val sampled = selection?.sampled.orEmpty()
 		File(out, "sources.txt").writeText(tested.joinToString(","))
+		File(out, "sampled.txt").writeText(sampled.joinToString(","))
 		File(out, "plan.md").writeText(plan)
 		File(out, "removed.txt").writeText(selection?.removedLive.orEmpty().joinToString(","))
 		File(out, "protected.txt").writeText(protectedFiles.joinToString("\n"))
@@ -259,24 +278,8 @@ abstract class SelectParserTestsTask : DefaultTask() {
 			?: throw GradleException("git could not tell what changed between $base and HEAD")
 	}
 
-	/**
-	 * Whether a pull request may change the file and still be vouched for by the tests: the Kotlin of a source, a base
-	 * class or a helper of sources, the documentation, which runs nothing, and .github/summary.yaml, which every build
-	 * writes again.
-	 *
-	 * Everything else is either the check itself (the tests, the build, the workflows), so that the results come from
-	 * the pull request's own version of it, or code that every source runs through (core, util, network, the contract).
-	 * The check is for fixing sources and taking broken ones out, and cannot speak for either. Any other file in the
-	 * site directory is no source either (a .gitattributes there could hide a parser's diff on GitHub).
-	 *
-	 * The pull request check fails as soon as this task has written protected.txt, before the sources of the pull
-	 * request run in the tests: the tests run them, and they could rewrite what the summary reads. .github/CODEOWNERS
-	 * draws the same line for GitHub, which reads it from master, out of reach of a pull request that changes this.
-	 */
-	private fun isFreeToChange(path: String): Boolean {
-		return (path.startsWith(SITE_DIR) && path.endsWith(".kt")) || path.startsWith("docs/") ||
-			path == "README.md" || path == "CONTRIBUTING.md" || path == ".github/summary.yaml"
-	}
+	// Uses the shared top-level isFreeToChange(path) so pull-request checks, publish auto-review checks, and
+	// .github/CODEOWNERS draw the exact same boundary.
 
 	private fun isRelevant(path: String): Boolean {
 		return path.startsWith("src/main/") || path.startsWith("src/contract/") ||
@@ -331,8 +334,11 @@ abstract class SelectParserTestsTask : DefaultTask() {
 			} else if (file.startsWith(SITE_DIR) && file !in ownFiles) {
 				// Code in the site directory that no source is made of, and that sources may use: a helper
 				val dir = file.substringBeforeLast('/', "") + "/"
-				val near = liveSources.filter { source ->
-					source.ownFile.startsWith(dir) || source.superFiles.any { it.startsWith(dir) }
+				val referencing = findHelperUsers(file, liveSources, File(projectPath.get()))
+				val near = referencing.ifEmpty {
+					liveSources.filter { source ->
+						source.ownFile.startsWith(dir) || source.superFiles.any { it.startsWith(dir) }
+					}
 				}
 				if (near.isEmpty()) {
 					// Nothing says who uses it, so anyone may
@@ -409,6 +415,37 @@ abstract class SelectParserTestsTask : DefaultTask() {
 			removedBroken = removedBroken.toList(),
 			removedLive = removedLive.toList(),
 		)
+	}
+
+	/**
+	 * Live sources whose own file or base classes reference a top-level type declared in [helperFile], either from the
+	 * same package or via an explicit import. Keeps helpers in shared folders such as `site/all/` (e.g. `EpubReader`)
+	 * testing the parsers that actually use them instead of unrelated sources in the same directory.
+	 */
+	private fun findHelperUsers(helperFile: String, liveSources: List<SourceEntry>, project: File): List<SourceEntry> {
+		if (!helperFile.endsWith(".kt")) return emptyList()
+		val helper = File(project, helperFile).takeIf { it.isFile } ?: return emptyList()
+		val helperText = helper.readText()
+		val symbols = TOP_LEVEL_TYPE.findAll(helperText).map { it.groupValues[1] }.distinct().toList()
+		if (symbols.isEmpty()) return emptyList()
+		val helperPkg = PACKAGE_DECLARATION.find(helperText)?.groupValues?.get(1)
+		val helperDir = helperFile.substringBeforeLast('/', "") + "/"
+		val symbolRegex = Regex("""\b(?:${symbols.joinToString("|", transform = Regex::escape)})\b""")
+		val importRegex = helperPkg?.let { pkg ->
+			Regex("""(?m)^\s*import\s+${Regex.escape(pkg)}\.(?:\*|(?:${symbols.joinToString("|", transform = Regex::escape)}))\b""")
+		}
+		val fileCache = HashMap<String, Boolean>()
+		fun usesHelper(path: String): Boolean = fileCache.getOrPut(path) {
+			if (path == helperFile || !path.endsWith(".kt")) return@getOrPut false
+			val target = File(project, path).takeIf { it.isFile } ?: return@getOrPut false
+			val text = target.readText()
+			if (!symbolRegex.containsMatchIn(text)) return@getOrPut false
+			val sameDir = path.substringBeforeLast('/', "") + "/" == helperDir
+			sameDir || (importRegex != null && importRegex.containsMatchIn(text))
+		}
+		return liveSources.filter { source ->
+			usesHelper(source.ownFile) || source.superFiles.any(::usesHelper)
+		}
 	}
 
 	/**

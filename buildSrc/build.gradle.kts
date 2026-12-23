@@ -15,4 +15,11 @@ dependencies {
     implementation(libs.simplexml)
     implementation("org.ow2.asm:asm:9.11.1")
     implementation(libs.kotlinx.coroutines.core)
+    testImplementation(libs.junit.api)
+    testRuntimeOnly(libs.junit.engine)
+    testRuntimeOnly(libs.junit.launcher)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }

@@ -8,6 +8,8 @@ import org.koitharu.kotatsu.parsers.site.madara.MadaraParser
 
 @MangaSourceParser("MANGAFORFREE", "MangaForFree", "en", ContentType.HENTAI)
 internal class MangaForFree(context: MangaLoaderContext) :
-	MadaraParser(context, MangaParserSource.MANGAFORFREE, "mangaforfree.com", 10) {
-	override val postReq = true
+	MadaraParser(context, MangaParserSource.MANGAFORFREE, "mangaforfree.com", 20) {
+	// A getter: the parent reads it while building its sort orders, before this class is initialised
+	override val withoutAjax get() = true
+	override val selectChapter = "li.wp-manga-chapter:not(:contains(Raw))"
 }
